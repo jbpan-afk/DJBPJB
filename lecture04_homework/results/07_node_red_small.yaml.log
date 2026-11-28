@@ -1,0 +1,13 @@
+[INFO] [launch]: All log files can be found below /home/djb/.ros/log/2026-11-28-13-11-48-938625-jb-377
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [camera_node-1]: process started with pid [379]
+[INFO] [armor_detector_node-2]: process started with pid [381]
+[armor_detector_node-2] [INFO] [1795842710.101275084] [armor_detector]: 装甲板检测节点就绪：订阅 /itl/camera/image_raw（enemy_color=red）
+[armor_detector_node-2] [INFO] [1795842710.101354423] [armor_detector]: 发布 观测=/itl/armor/observations（四角点/颜色/置信度）
+[armor_detector_node-2] [INFO] [1795842710.101359901] [armor_detector]: 发布 标注图=/itl/armor/image_annotated  数字图=/itl/armor/image_number
+[camera_node-1] [INFO] [1795842710.122721514] [camera_node]: 数据源类型=mock；本二进制可用后端：hik, mindvision, mock
+[camera_node-1] [INFO] [1795842710.122881703] [camera_node]: 相机已打开：mock(回放)
+[camera_node-1] [INFO] [1795842710.122902573] [camera_node]: 设备信息：vendor=mock; mode=replay; frames_in_dir=1; fps=5; pixel_format=bgr8
+[camera_node-1] [INFO] [1795842710.122906709] [camera_node]: 开始采集，发布 /itl/camera/image_raw（bgr8）
+[camera_node-1] [INFO] [1795842712.149844263] [camera_node]: 已发布 10 帧，实测 4.9 fps，超时 0 次，错误 0 次
+[armor_detector_node-2] [INFO] [1795842712.157003560] [armor_detector]: 已处理 10 帧，实测 4.9 fps（收到 4.9 fps），当前 1 块装甲板，阈值 201（2 档，增益 1.00x）

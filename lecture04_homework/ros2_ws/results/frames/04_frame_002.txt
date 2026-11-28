@@ -1,0 +1,11 @@
+source_topic: /itl/camera/image_raw
+resolution: 1440x1080
+encoding: bgr8
+header.stamp_ns: 1795699104948000000
+header.frame_id: camera_optical_frame
+enemy_color: blue
+threshold_used: 128
+threshold_otsu: 125
+light_bars: 2
+armors: 1
+  armor_0: size=small center=(766.691,328.699) angle_deg=0.633434 spacing_ratio=2.37758 score=0.736388

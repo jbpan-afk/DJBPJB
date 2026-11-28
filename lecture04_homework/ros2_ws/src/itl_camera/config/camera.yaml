@@ -1,0 +1,19 @@
+# 一组可直接套用的参数，用法：
+#   ros2 run itl_camera camera_node --ros-args --params-file <本文件>
+# 现场主要改这几项：source / serial / exposure_us / gain_db / fps。
+/itl_camera/camera_node:
+  ros__parameters:
+    source: auto              # auto / hik / mindvision / mock
+    topic: /itl/camera/image_raw
+    frame_id: camera_optical_frame
+    encoding: bgr8            # bgr8 / mono8
+    fps: 30.0
+    exposure_us: -1           # -1 = 不改相机当前曝光；反光严重时先降曝光而不是降增益
+    gain_db: -1.0             # -1 = 不改
+    serial: ""                # 同型号多台时填序列号，避免连错相机
+    timeout_ms: 500           # 单次抓帧最长等待，超时视为「没有新帧」
+    trigger_mode: -1          # -1 = 不改；0 连续 / 1 软触发 / 2 硬触发（迈德威视的编号约定）
+    qos_reliability: best_effort
+    save_frame: ""            # 例如 results/03_camera_frame.png
+    save_frame_count: 1
+    stats_period_s: 2.0

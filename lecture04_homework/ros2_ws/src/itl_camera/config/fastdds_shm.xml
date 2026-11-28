@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FastDDS 配置档：强制启用共享内存（SHM）传输。
+  为什么需要它：1920x960x3 = 3.7 MB 的 sensor_msgs/Image 在纯 UDP 下要拆成
+  几千个分片，接收端来不及重组就直接丢，表现为「发布端 30 fps、订阅端只有 7 fps」。
+  SHM 让大消息走本机内存映射，不再分片。
+  仅在「本机同机通信」时有用；跨机器请另配。
+-->
+<profiles xmlns="http://www.eprosima.com">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>udp_transport</transport_id>
+      <type>UDPv4</type>
+      <sendBufferSize>1048576</sendBufferSize>
+      <receiveBufferSize>1048576</receiveBufferSize>
+    </transport_descriptor>
+    <transport_descriptor>
+      <transport_id>shm_transport</transport_id>
+      <type>SHM</type>
+      <segment_size>33554432</segment_size>
+      <port_queue_capacity>1024</port_queue_capacity>
+    </transport_descriptor>
+  </transport_descriptors>
+
+  <participant profile_name="itl_participant" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>shm_transport</transport_id>
+        <transport_id>udp_transport</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>

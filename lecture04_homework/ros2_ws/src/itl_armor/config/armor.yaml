@@ -1,0 +1,141 @@
+# 检测参数的一整套缺省值。用法：
+#   ros2 run itl_armor armor_detector_node --ros-args --params-file <本文件>
+#
+# 现场调参的顺序（README 第四节）：
+#   1) 二值掩膜里灯条没亮     → 看 threshold_used 落在哪：太高就调 min_brightness / max_brightness，
+#                               或者临时用固定 binary_threshold 把参数摸清楚
+#   2) 灯条亮了但没框出来     → 跑 test_detector --verbose，看「形状拒因」是哪一条在挡：
+#                               面积/长度调 min_area/min_length，太细调 max_aspect，
+#                               太碎调 min_fill_ratio，横着的调 max_tilt_deg
+#   3) 框出来了但配不上对     → 看「配对拒因」：角度调 max_angle_diff，长度调 max_length_diff_ratio
+#                               与 length_diff_abs_px，间距调 min/max_spacing_ratio
+#   4) 分不清大/小            → 调 large_armor_spacing_ratio（按实测的间距比填，见第 5 节注释）
+/itl_armor/armor_detector:
+  ros__parameters:
+    # ---- 话题 ----
+    image_topic: /itl/camera/image_raw
+    annotated_topic: /itl/armor/image_annotated
+    number_topic: /itl/armor/image_number
+    targets_topic: /itl/armor/targets
+    # 检测节点的**对外输出**：四角点 / 颜色类别 / 置信度（itl_armor_msgs/ArmorArray）。
+    # 下游（PnP、跟踪、电控）只依赖这个话题，不要用 targets_topic —— 那个是
+    # vision_msgs/Detection2DArray，只有「中心 + 轴对齐框」，装不下四角点。
+    observations_topic: /itl/armor/observations
+    frame_id_override: ""          # 空 = 沿用来图的 frame_id
+    qos_reliability: best_effort   # best_effort / reliable（必须与发布方相容）
+    # 订阅队列深度。图像是「只要最新帧」的数据，1 就够。
+    # 【为什么必须是 1 而不是默认的 5】这一条不是性能微调，是踩过坑的：
+    # 1280x960 bgr8 一条消息 3.7 MB，默认 FastDDS 走 UDP 会把它拆成几千个分片，
+    # 实测发布端 30 fps、订阅端只收到 6～8 fps，而回调内部只花 6 ms —— 帧在传输层就没了。
+    # 队列深度调大不能解决丢帧，只会让慢下来时多堆几帧过期画面（延迟一路涨）。
+    # 真正的解法是下面那个共享内存配置，见 launch 文件里的 shm 参数。
+    image_depth: 1
+
+    # ---- 留样 ----
+    save_dir: ""                   # 例如 ../results；空 = 不留样
+    save_max: 0
+    save_debug: false
+
+    # ---- 1. 颜色 ----
+    enemy_color: red               # red / blue
+
+    # ---- 2. 分割 ----
+    binary_threshold: 0            # 0 = 自适应；>0 = 固定阈值（只建议在曝光锁死时用）
+    auto_use_gap: true             # 自适应时是否允许用「最亮簇」策略（实测必须开）
+    auto_use_percentile: false     # 分位数实测被噪声淹掉，默认关，只作对照
+    gap_width: 6                   # 连续 6 个灰度无像素算一个「空档」
+    cluster_top_frac: 0.01         # 簇顶判据：从顶端累计到亮端总像素的 1% 才算簇顶
+    cluster_top_min_px: 12.0       # 簇顶判据的绝对像素下限（远景小目标必须靠它，见 README）
+    min_brightness: 60             # 噪声地板之上；实测噪声在 R-B 上残余 50～57
+    max_brightness: 220            # 上限别压太低：远景灯条峰值可能只有 215 左右
+    rel_threshold: 0.35            # Otsu 策略的系数（Gap 失效时才走这条路）
+    percentile: 99.9               # 分位数策略取的百分位
+    morph_kernel_h: 3              # 横向核宽：窄，避免把两根灯条粘成一团
+    morph_kernel_v: 9              # 纵向核高：长，用来连上灯条内部的竖直暗缝
+    dilate: true
+
+    # ---- 3. 灯条 ----
+    # 【为什么面积/长度下限这么小】「是不是灯条」不该用面积判断，而该用
+    # 「它比周围亮多少」判断（min_contrast）。用面积当地板，等于把「远距离」这一整段
+    # 工况从支持范围里删掉：5 m 外的灯条在掩膜里只有 7 个像素。
+    min_area: 8.0
+    max_area_ratio: 0.05
+    min_length: 5.0
+    min_aspect: 1.5
+    max_aspect: 20.0               # 灯条本来就细长（20:1 起），太紧会把真灯条筛掉
+    min_fill_ratio: 0.45
+    max_tilt_deg: 35.0
+    # 光度校验：灯条内部（90 分位，取「亮芯」而不是均值，避免被暗缝拉低）
+    # 减去周围 5×5 膨胀环的均值，低于这个数就不是灯条而是「一块稍亮的东西」。
+    min_contrast: 20.0
+    # 轮廓数溢出保护：形态学一旦把背景大面积粘连，单档能出上千个轮廓，
+    # 逐个做 minAreaRect 会把一帧从 4 ms 拖到几十毫秒。超过就整档丢弃。
+    max_contours_per_pass: 400
+    refine_extent: true            # 用灰度半高点重测灯条长度（见 README「长度的测量方式」）
+
+    # ---- 4. 配对 ----
+    max_angle_diff: 12.0
+    max_length_diff_ratio: 0.30    # 长度差的相对容差
+    length_diff_abs_px: 3.0        # 长度差的绝对容差（像素）；与上一行任一满足即放行。
+                                   # 远景灯条只有 12px 高，二值化边缘差一级就掉 1px，
+                                   # 两根灯条量出来差 3px 是量测噪声，不该判「不是同一块板」
+    min_spacing_ratio: 0.8
+    # 上限 7.5（原 6.0）。失焦时灯条两端被削得比中段多，长度掉一半而间距几乎不变，
+    # 比值会从 3.9 涨到 6.5 —— 卡在 6.0 上就是「明明看见两根灯条、却配不成一块板」。
+    # 7.5 仍然挡得住「隔着一块板去配」（相邻板 A-C 的比值 > 8）。
+    max_spacing_ratio: 7.5
+    max_y_diff_ratio: 0.35
+    min_center_distance: 10.0
+
+    # ---- 5. 大/小 ----
+    # 判据是「间距 / 平均灯条长度」。两种板外宽不同（135mm vs 225mm）、灯条长相同（55mm），
+    # 这个比值天然把两类分开，而且**与距离无关**（84 张矩阵图实测 r = 0.112）。
+    #
+    # 这个数**不是物理常数，它跟着「长度的测量方式」走**：
+    #   用掩膜长度时（旧）  ：small 1.65～2.29，large 2.85～3.96，分界 2.58
+    #   用灰度半高宽时（现在）：small 2.04～2.78，large 3.50～4.95，分界 3.14
+    # 半高宽更接近灯条真实外沿（略短），比值整体上移约 8%。换测量方式必须重量一次，
+    # 否则尺寸判对率会掉到 82%（实测：沿用 2.58 时 216 张里有 31 张判错/判不出）。
+    # 早期这里有一张按灯条长度插值的「距离补偿表」，是在错误的合成素材上标定的
+    # （素材模板宽高比用错，灯条被画成方块），已删除。详见 README 第五节。
+    large_armor_spacing_ratio: 3.14
+
+    # ---- 6. 数字区域 ----
+    number_roi_shrink_y: 0.10
+    number_roi_shrink_x: 0.08
+    number_width: 96
+    number_height: 64
+
+    # ---- 7. 多档阈值（阈值阶梯）----
+    # 一帧只用一档阈值，等于把整帧的成败押在「这一帧的自动阈值恰好合适」上。
+    # 实测：失焦样本里 14/24 是「只切出一根灯条」，而把阈值降 15% 再切一次就有了。
+    # 做法是把多档阈值的候选**并集**起来再配对（不是选一档）。
+    multi_pass: true
+    ladder_pass_count: 2           # 常驻档数（1 = 退回单档）
+    ladder_step: 0.85              # 每档阈值乘这个系数（<1 = 更宽松）
+    ladder_rescue_passes: 2        # 前面都没检出时，再补几档更宽松的
+    ladder_rescue_step: 0.72       # 补档的系数
+    # 为什么是 2 档：5 m + 失焦的大装甲板，右灯条只剩 7 个像素，
+    # 补一档（0.72×阈值）面积仍不够 min_area，要补到第二档才长出来。
+    # 只在「一块板都没检出」时跑，正常帧不受影响。
+
+    # ---- 8. 低照度增益 ----
+    # 判据用 Gap 给出的分割点，而不是「高分位数」：99.9 分位在「小目标」场景里
+    # 由噪声主导（灯条只占全图 0.02%），实测正常光照下它也只有 18～26，
+    # 拿它当「信号强度」会让每一帧都触发增益，把噪声一起放大。
+    auto_gain: true
+    gain_trigger_gap: 90           # Gap 分割点低于它就认为信号偏弱
+    gain_target_gap: 150           # 放大到 Gap 分割点 ≈ 这个值
+    gain_max: 2.0                  # 增益上限（再大就是放大噪声，而不是救信号）
+
+    # ---- 9. 颜色判定 ----
+    # 颜色类别是输出结构体里的字段，必须来自这一帧的像素，而不是抄启动参数。
+    # 在灯条掩膜内部取 BGR 均值算 R−B，|R−B| 小于这个数就报 unknown（测不出），
+    # 同时 degraded=true —— 「能定位但认不出颜色」必须能被下游看见。
+    color_margin: 30.0
+
+    # 置信度的五项权重（conf_w_*）故意**不放进这里**：它们是「证据怎么加权」的设计选择，
+    # 不是现场能调的东西。放进来只会让人在赛场上改权重，然后无法解释成绩变化。
+    # 取值与理由见 include/itl_armor/types.hpp 的 DetectorParams 第 10 节。
+
+    stats_period_s: 2.0

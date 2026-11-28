@@ -1,0 +1,14 @@
+topic: /itl/camera/image_raw
+message_type: sensor_msgs/msg/Image
+resolution: 1280x1024
+encoding: bgr8
+step: 3840
+is_bigendian: 0
+data_bytes: 3932160
+save_format: PNG (lossless)
+header.frame_id: camera_optical_frame
+header.stamp: sec=1795679658 nanosec=213228466
+stamp_source: system
+publisher_node: camera_node
+source: mindvision(迈德威视实机)
+source_detail: vendor=mindvision; model=MV-SUA133GC; serial=041062620083; interface=USB3.0; pixel_format=bgr8

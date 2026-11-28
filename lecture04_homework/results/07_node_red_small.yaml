@@ -1,0 +1,77 @@
+header:
+  stamp:
+    sec: 1795842713
+    nanosec: 751764252
+  frame_id: camera_optical_frame
+armors:
+- header:
+    stamp:
+      sec: 1795842713
+      nanosec: 751764252
+    frame_id: camera_optical_frame
+  corners:
+  - x: 621.0
+    y: 472.50830078125
+    z: 0.0
+  - x: 658.0
+    y: 472.52801513671875
+    z: 0.0
+  - x: 658.0
+    y: 486.5084228515625
+    z: 0.0
+  - x: 621.0
+    y: 486.4798583984375
+    z: 0.0
+  color: 1
+  confidence: 0.9560017585754395
+  left_bar_corners:
+  - x: 621.0
+    y: 472.50830078125
+    z: 0.0
+  - x: 625.0
+    y: 472.50830078125
+    z: 0.0
+  - x: 625.0
+    y: 486.4798583984375
+    z: 0.0
+  - x: 621.0
+    y: 486.4798583984375
+    z: 0.0
+  right_bar_corners:
+  - x: 654.0
+    y: 472.52801513671875
+    z: 0.0
+  - x: 658.0
+    y: 472.52801513671875
+    z: 0.0
+  - x: 658.0
+    y: 486.5084228515625
+    z: 0.0
+  - x: 654.0
+    y: 486.5084228515625
+    z: 0.0
+  center:
+    x: 639.5
+    y: 479.50616455078125
+    z: 0.0
+  angle_deg: 0.041911687701940536
+  size_class: 1
+  spacing_px: 33.00000762939453
+  spacing_ratio: 2.3611931800842285
+  mean_bar_length_px: 13.975988388061523
+  bar_contrast: 206.366943359375
+  color_rb: 117.4137954711914
+  evidence:
+  - 0.8533392548561096
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  threshold_used: 201
+  degraded: false
+light_bar_count: 2
+threshold_used: 201
+passes_run: 2
+gain: 1.0
+detect_ms: 4.273637771606445
+---

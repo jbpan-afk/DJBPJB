@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>itl_camera</name>
+  <version>0.1.0</version>
+  <description>ITL 第三讲（上）作业：海康 / 迈德威视工业相机取流并以 sensor_msgs/Image 发布未标注原图</description>
+  <maintainer email="pjb@example.com">PJB</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+
+  <!-- OpenCV 只用于两件事：mock 源造图/回放，以及把留样的那一帧写成 PNG -->
+  <depend>libopencv-dev</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

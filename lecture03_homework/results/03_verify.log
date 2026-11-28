@@ -1,0 +1,116 @@
+# 验证环境
+kernel: Linux 6.8.0-138-generic
+ros2: humble
+gcc: 11    opencv: 4.5.4
+相机: 海康 MV-CS016-10UC (serial=DA8541134, USB3.0, IMX273, Bayer RG8)
+SDK: MVS V5.1.1 Linux x86_64 (/opt/MVS)
+启动命令: ros2 run itl_camera camera_node --ros-args -p source:=hik
+
+# 1) 启动节点（hik 源，30 fps）
+[INFO] [camera_node]: 数据源类型=hik；本二进制可用后端: hik
+[INFO] [camera_node]: 相机已打开: hik
+[INFO] [camera_node]: 设备信息: vendor=hikvision; model=MV-CS016-10UC; serial=DA8541134
+[INFO] [camera_node]: 开始采集，发布 /itl/camera/image_raw (bgr8)
+
+# 2) 话题与发布端 QoS
+/itl/camera/image_raw [sensor_msgs/msg/Image]
+Type: sensor_msgs/msg/Image
+Publisher count: 1
+Node name: camera_node
+QoS profile:
+  Reliability: BEST_EFFORT
+  History (Depth): keep_last 5
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+
+# 3) 订阅端自洽性检查（data 长度 / 时间戳单调 / 画面在刷新）
+topic=/itl/camera/image_raw encoding=bgr8 width=1440 height=1080 step=4320 frame_id=camera_optical_frame
+header.stamp=1795659619.866000000
+data_bytes=4665600  step*height=4320*1080=4665600
+stamp 单调递增，首末帧不同：发布的是新帧，不是旧缓冲区重发
+RESULT: PASS
+
+# 4) 发 SIGINT（等价于 Ctrl+C），检查相机释放与退出码
+[INFO] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [camera_node]: 相机已释放
+exit_code=0
+
+# 5) 节点完整日志（节选：启动、留样、2 秒一次统计、退出释放）
+[INFO] [camera_node]: 数据源类型=hik；本二进制可用后端: hik
+[INFO] [camera_node]: 相机已打开: hik
+[INFO] [camera_node]: 设备信息: vendor=hikvision; model=MV-CS016-10UC; serial=DA8541134
+[INFO] [camera_node]: 开始采集，发布 /itl/camera/image_raw (bgr8)
+[INFO] [camera_node]: 已发布 61 帧，实测 30.0 fps，超时 0 次，错误 0 次
+[INFO] [camera_node]: 已发布 484 帧，实测 30.0 fps，超时 0 次，错误 0 次
+[INFO] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [camera_node]: 相机已释放
+# 重启后再次 ros2 run 可正常取流，MVS 客户端可重新打开（相机已归还）。
+
+# 6) 留样元数据（与 03_camera_frame.png 同一帧）
+topic: /itl/camera/image_raw
+resolution: 1440x1080
+encoding: bgr8
+step: 4320
+data_bytes: 4665600
+header.frame_id: camera_optical_frame
+header.stamp: sec=1795659619 nanosec=866000000
+source: hik(海康实机)
+source_detail: vendor=hikvision; model=MV-CS016-10UC; serial=DA8541134; interface=USB3.0
+
+# ============================================================================
+# 迈德威视 mindvision 实机验证（MV-SUA133GC, USB3.0）
+# ============================================================================
+# 验证环境
+kernel: Linux 6.8.0-138-generic
+ros2: humble
+gcc: 11    opencv: 4.5.4
+相机: 迈德威视 MV-SUA133GC (serial=041062620083, USB3.0, bgr8)
+SDK: MVSDK V2.1.0.49 (linuxSDK_V2.1.0.49, /usr/local/lib/libMVSDK.so)
+启动命令: ros2 run itl_camera camera_node --ros-args -p source:=mindvision
+
+# 1) 启动节点（mindvision 源）
+[INFO] [camera_node]: 数据源类型=mindvision; 本二进制可用后端: hik, mindvision, mock
+[INFO] [camera_node]: 相机已打开: mindvision(MV-SUA133GC)
+[INFO] [camera_node]: 设备信息: vendor=mindvision; model=MV-SUA133GC; serial=041062620083; exposure_us=-1; fps=30; pixel_format=bgr8
+[INFO] [camera_node]: 开始采集, 发布 /itl/camera/image_raw (bgr8)
+
+# 2) 话题与发布端 QoS
+/itl/camera/image_raw [sensor_msgs/msg/Image]
+Type: sensor_msgs/msg/Image
+Publisher count: 1
+Node name: camera_node
+QoS profile:
+  Reliability: BEST_EFFORT
+  History (Depth): keep_last 5
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+
+# 3) 订阅端自洽性检查（数据长度 / 时间戳单调 / 画面在刷新）
+topic=/itl/camera/image_raw encoding=bgr8 width=1280 height=1024 step=3840 frame_id=camera_optical_frame
+header.stamp=1795679566.838549132
+data_bytes=3932160  step*height=3932160
+stamp 单调递增, 首末帧不同: 发布的是新帧, 不是旧缓冲区重发
+RESULT: PASS
+
+# 4) 长时间取流统计（节点 2 秒自报）
+[INFO] [camera_node]: 已发布 629 帧, 实测 61.6 fps, 超时 0 次, 错误 0 次（启动初期）
+[INFO] [camera_node]: 已发布 88296 帧, 实测 130.0 fps, 超时 0 次, 错误 0 次（长时间稳定值）
+
+# 5) 发 SIGINT（等价于 Ctrl+C），检查相机释放与退出
+[INFO] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [camera_node]: 相机已释放
+exit_code=0
+
+# 6) 留样元数据（与 03_camera_frame_mindvision.png 同一帧）
+topic: /itl/camera/image_raw
+resolution: 1280x1024
+encoding: bgr8
+step: 3840
+data_bytes: 3932160
+header.frame_id: camera_optical_frame
+header.stamp: sec=1795679658 nanosec=213228466
+stamp_source: system
+source: mindvision(迈德威视实机)
+source_detail: vendor=mindvision; model=MV-SUA133GC; serial=041062620083; interface=USB3.0; pixel_format=bgr8

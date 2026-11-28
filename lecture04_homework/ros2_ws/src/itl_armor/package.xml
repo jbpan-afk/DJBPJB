@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>itl_armor</name>
+  <version>0.1.0</version>
+  <description>ITL 第三讲（下）作业：用纯 OpenCV 做装甲板识别 —— 灯条检测、装甲板配对、大小分类、数字区域切图</description>
+  <maintainer email="pjb@example.com">PJB</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <!-- 本工程自己定义的对外接口：/itl/armor/observations 用的 ArmorArray -->
+  <depend>itl_armor_msgs</depend>
+  <!-- vision_msgs 装了就用（发布 Detection2DArray），没装也能编译 -->
+  <depend>vision_msgs</depend>
+  <depend>libopencv-dev</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
