@@ -1,0 +1,8 @@
+[INFO] [1795921208.352274023] [armor_detector]: 装甲板检测节点就绪：订阅 /contract_test/image（QoS keep_last(1), bgr8）
+[INFO] [1795921208.352410287] [armor_detector]: 发布 检测消息=/contract_test/observations  标注图=/contract_test/annotated
+[INFO] [1795921208.352416840] [armor_detector]: 检测颜色：red blue；大/小分界 2.85；数字证据 on
+[INFO] [1795921210.085263030] [armor_detector]: 已处理 2 帧，实测 1.2 fps（收到 1.2 fps），当前 2 块装甲板 / 10 根灯条，阈值 200，单帧 6.96 ms，端到端延迟 均值 59.2 ms 峰值 59.4 ms
+[INFO] [1795921211.117483898] [armor_detector]: 已处理 21 帧，实测 18.4 fps（收到 18.4 fps），当前 2 块装甲板 / 10 根灯条，阈值 200，单帧 3.38 ms，端到端延迟 均值 48.7 ms 峰值 53.0 ms
+[ERROR] [1795921215.279589132] [armor_detector]: 丢弃这一帧：只支持 bgr8 编码，收到 rgb8（相机节点请设 encoding:=bgr8）
+[ERROR] [1795921216.081696272] [armor_detector]: 丢弃这一帧：图像宽或高为 0（空图），不是有效的 I
+[ERROR] [1795921216.883122841] [armor_detector]: 丢弃这一帧：图像缓冲区长度与宽高/step 不一致（step=2160，data=930120）

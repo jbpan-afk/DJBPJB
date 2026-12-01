@@ -1,0 +1,12 @@
+# ROS2 构建产物（colcon 自动生成，不入库）
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python / 编辑器临时文件
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# 本地临时输出（/tmp 之外、调试用的暂存）

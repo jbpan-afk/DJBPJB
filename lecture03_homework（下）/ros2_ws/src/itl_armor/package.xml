@@ -3,7 +3,7 @@
 <package format="3">
   <name>itl_armor</name>
   <version>0.1.0</version>
-  <description>ITL 第三讲（下）作业：用纯 OpenCV 做装甲板识别 —— 灯条检测、装甲板配对、大小分类、数字区域切图</description>
+  <description>ITL 第三讲（下）作业：实时装甲板识别 —— 亮度分割 + 颜色分类 + 灯条配对 + 数字证据的纯 OpenCV 检测库，附带离线程序与 ROS 2 节点</description>
   <maintainer email="pjb@example.com">PJB</maintainer>
   <license>MIT</license>
 
@@ -13,8 +13,8 @@
   <depend>sensor_msgs</depend>
   <!-- 本工程自己定义的对外接口：/itl/armor/observations 用的 ArmorArray -->
   <depend>itl_armor_msgs</depend>
-  <!-- vision_msgs 装了就用（发布 Detection2DArray），没装也能编译 -->
-  <depend>vision_msgs</depend>
+  <!-- yaml-cpp 只被离线程序用来读参数文件；核心库本身不依赖它 -->
+  <depend>yaml-cpp</depend>
   <depend>libopencv-dev</depend>
 
   <export>

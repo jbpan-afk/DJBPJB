@@ -90,7 +90,7 @@ struct Histogram
   // ---- 这段代码的来历（实测踩出来的，别凭直觉改） ----
   //
   // 版本 1：「从 255 往下第一个有像素的灰度」算簇顶，簇底是下方空档的上沿，取中点。
-  //   问题：4 m 外一根灯条在通道差图上只有 189～218（约 250 个像素），而 225 处有
+  //   问题：4 m 外一根灯条在亮度图上只有 189～218（约 250 个像素），而 225 处有
   //   **一个** 噪声像素。簇顶被判成 225、簇底 189、中点 205 —— 灯条被削掉一半，
   //   轮廓缩成 3×9（面积 16 < min_area 20），整块板在灯条筛选这一步就消失了。
   //   表象是「近的全对、3 m 起全漏」，极易被误诊成「灯条太小，该调 min_area」，
@@ -192,7 +192,7 @@ struct Histogram
     // ---- 最后一道保险：阈值必须严格低于亮端峰值，而且留出比例余量 ----
     //
     // 这是实测里最阴的一个坑：远景灯条经过模糊、插值和一点点过曝之后，
-    // 通道差的**最大值**可能只有 220 左右。而簇顶恰好也是 220 时，
+    // 亮度的**最大值**可能只有 220 左右。而簇顶恰好也是 220 时，
     // 中点算出来就是 220 —— 阈值等于峰值，`gray > 220` 一个像素都选不上，
     // 整根灯条凭空消失，而且日志上看不出任何异常（轮廓数 0，不像「阈值太高」，
     // 更像「画面里没有灯条」）。
@@ -226,21 +226,21 @@ struct Histogram
 
 }  // namespace
 
-ThresholdReport estimate_threshold(const cv::Mat & gray_diff, const ThresholdParams & p)
+ThresholdReport estimate_threshold(const cv::Mat & feature, const ThresholdParams & p)
 {
-  if (gray_diff.empty()) {
+  if (feature.empty()) {
     throw std::invalid_argument("threshold_light：输入灰度图为空");
   }
-  if (gray_diff.type() != CV_8UC1) {
+  if (feature.type() != CV_8UC1) {
     throw std::invalid_argument("threshold_light：只支持 CV_8UC1");
   }
 
   ThresholdReport report;
-  const Histogram h = Histogram::build(gray_diff);
+  const Histogram h = Histogram::build(feature);
 
   // 报告字段一律填满：诊断时最想知道的是「这帧本来应该用哪个方法、各方法分别给多少」。
   cv::Mat discarded;
-  report.otsu = static_cast<int>(cv::threshold(gray_diff, discarded, 0, 255,
+  report.otsu = static_cast<int>(cv::threshold(feature, discarded, 0, 255,
     cv::THRESH_BINARY | cv::THRESH_OTSU));
   report.percentile = h.percentile(p.percentile);
   // 调试：ITL_GAP_TRACE=1 时打印亮端的簇顶/簇底，定位「阈值为什么是这个数」。
@@ -267,14 +267,14 @@ ThresholdReport estimate_threshold(const cv::Mat & gray_diff, const ThresholdPar
   // 任何阈值策略都救不回来（见 README 第五节的检出边界）。
   // 方法选择本身不依赖它 —— 实测发现近景用 Gap 也比 Otsu 好，理由见下面。
   const std::size_t bright_px = static_cast<std::size_t>(
-    cv::countNonZero(gray_diff > p.min_brightness));
-  report.foreground_permille = 1000.0 * static_cast<double>(bright_px) / gray_diff.total();
+    cv::countNonZero(feature > p.min_brightness));
+  report.foreground_permille = 1000.0 * static_cast<double>(bright_px) / feature.total();
 
   // ---- 选方法 ----
   // 实测结论（README 第五节有完整表）：只要画面里有明显比背景亮的灯条，
   // Gap 就比 Otsu 好，近景远景都是。原因在于 Otsu 给出的阈值还要乘 rel_threshold
   // （0.35）—— 这个系数原本是「故意压低阈值，宁可多留候选」的设计，
-  // 但真实图像里通道差的噪声地板在 50～57，压低之后就落进了噪声里，
+  // 但真实图像里亮度的噪声地板在 50～57，压低之后就落进了噪声里，
   // 被 min_brightness=60 夹住，等于固定阈值 60。实测 1.0 m 处：
   //   阈值 60  → 4 根灯条，其中 2 根是噪声连成的假灯条，评分 0.779
   //   阈值 200 → 2 根灯条，评分 0.921
@@ -302,23 +302,23 @@ ThresholdReport estimate_threshold(const cv::Mat & gray_diff, const ThresholdPar
   return report;
 }
 
-void apply_threshold(const cv::Mat & gray_diff, int threshold, cv::Mat & binary)
+void apply_threshold(const cv::Mat & feature, int threshold, cv::Mat & binary)
 {
-  if (gray_diff.empty()) {
+  if (feature.empty()) {
     throw std::invalid_argument("apply_threshold：输入灰度图为空");
   }
-  if (gray_diff.type() != CV_8UC1) {
+  if (feature.type() != CV_8UC1) {
     throw std::invalid_argument("apply_threshold：只支持 CV_8UC1");
   }
   // 夹到 [1,255]：阈值 0 会让整幅图都入选，那不是「分割」，是「放弃分割」。
-  cv::threshold(gray_diff, binary, std::clamp(threshold, 1, 255), 255, cv::THRESH_BINARY);
+  cv::threshold(feature, binary, std::clamp(threshold, 1, 255), 255, cv::THRESH_BINARY);
 }
 
-ThresholdReport threshold_light(const cv::Mat & gray_diff, const ThresholdParams & p,
+ThresholdReport threshold_light(const cv::Mat & feature, const ThresholdParams & p,
   cv::Mat & binary)
 {
-  const ThresholdReport report = estimate_threshold(gray_diff, p);
-  apply_threshold(gray_diff, report.used, binary);
+  const ThresholdReport report = estimate_threshold(feature, p);
+  apply_threshold(feature, report.used, binary);
   return report;
 }
 

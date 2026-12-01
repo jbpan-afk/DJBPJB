@@ -31,10 +31,6 @@ find_package(sensor_msgs REQUIRED)
 # 它是 REQUIRED 而不是 QUIET：这个包是「检测节点的输出」，没有它节点就交不出作业要求的
 # 结构体；让它在这里直接报错，比编出一个「少一个话题」的二进制更容易发现。
 find_package(itl_armor_msgs REQUIRED)
-# vision_msgs 是可选的：一些最小化的 ROS 安装里没有它（要额外 apt install
-# ros-humble-vision-msgs）。没有它时仍然编译、仍然发布标注图与数字图，
-# 只是不发布 Detection2DArray —— 宁可少一个输出，也不让整个包编译不过。
-find_package(vision_msgs QUIET)
 # imgcodecs 用来读写 PNG（留样与调试图），imgproc 用来做阈值/轮廓/透视，highgui 只在
 # test_detector 的 --show 里用（需要图形界面，无头环境自动跳过）。
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
@@ -45,10 +41,11 @@ find_package(OpenCV QUIET COMPONENTS highgui)
 # 这样 test_detector 可以脱离 ROS 单独编译、单独跑（第二讲「算法和通信分开」）。
 # ---------------------------------------------------------------------------
 add_library(itl_armor_lib STATIC
-  src/color_gain.cpp
+  src/feature.cpp
   src/brightness.cpp
   src/light_bar.cpp
   src/armor.cpp
+  src/interior.cpp
   src/observation.cpp
   src/detector.cpp)
 
@@ -57,17 +54,22 @@ target_include_directories(itl_armor_lib PUBLIC
 target_link_libraries(itl_armor_lib ${OpenCV_LIBS})
 
 # ---------------------------------------------------------------------------
-# 命令行测试程序：喂一张图或一个目录，打印/保存检测结果。调参用它，不用起 ros2。
+# 离线检测程序（讲义 6.1 的双入口之一）：喂一张图或一个目录，打印/保存检测结果。
+# 与 ROS 节点共用 itl_armor_lib 和同一套 YAML 参数，所以「现场留样、离线复跑」
+# 的结果可以逐像素对上。
 # ---------------------------------------------------------------------------
-add_executable(test_detector test/test_detector.cpp)
-target_link_libraries(test_detector itl_armor_lib ${OpenCV_LIBS})
+find_package(yaml-cpp REQUIRED)
+add_executable(armor_offline tools/offline_detect.cpp)
+target_link_libraries(armor_offline itl_armor_lib ${OpenCV_LIBS} yaml-cpp)
 if(OpenCV_highgui_FOUND)
-  target_compile_definitions(test_detector PRIVATE ITL_HAVE_HIGHGUI=1)
+  target_compile_definitions(armor_offline PRIVATE ITL_HAVE_HIGHGUI=1)
 endif()
 
 # ---------------------------------------------------------------------------
 # 测试素材合成器：按参数生成「已知答案」的装甲板场景（带 .txt 真值）与数字贴纸。
-# 有了真值，test_detector --expect 才能自动化判定漏检/误检，而不用人一张张数。
+# 有了真值，armor_offline --expect 才能自动化判定漏检/误检，而不用人一张张数。
+# 本周它只用于回归测试（几何/光照矩阵），不作为交付证据 —— 交付证据用的是
+# 讲义给的真实离线原图（data/offline_01.png）。
 # 它不依赖检测库（只画图），所以单独链接 OpenCV 就够。
 # ---------------------------------------------------------------------------
 add_executable(make_armor_targets test/make_armor_targets.cpp)
@@ -79,19 +81,11 @@ target_link_libraries(make_armor_targets ${OpenCV_LIBS})
 # ---------------------------------------------------------------------------
 add_executable(armor_detector_node src/armor_detector_node.cpp)
 ament_target_dependencies(armor_detector_node rclcpp sensor_msgs itl_armor_msgs)
-if(vision_msgs_FOUND)
-  message(STATUS "itl_armor: 找到 vision_msgs，发布 Detection2DArray")
-  ament_target_dependencies(armor_detector_node vision_msgs)
-  target_compile_definitions(armor_detector_node PRIVATE ITL_WITH_VISION_MSGS=1)
-else()
-  message(WARNING "itl_armor: 未找到 vision_msgs（sudo apt install ros-humble-vision-msgs），"
-    "只发布图像，不发布 Detection2DArray")
-endif()
 # 注意：ament_target_dependencies 内部用的是无关键字写法的 target_link_libraries，
 # 同一目标上不能再用带 PRIVATE 的写法（第二讲踩过）。
 target_link_libraries(armor_detector_node itl_armor_lib ${OpenCV_LIBS})
 
-install(TARGETS armor_detector_node test_detector make_armor_targets
+install(TARGETS armor_detector_node armor_offline make_armor_targets
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 

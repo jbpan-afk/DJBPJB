@@ -1,0 +1,14 @@
+topic: /itl/camera/image_raw
+message_type: sensor_msgs/msg/Image
+resolution: 1440x1080
+encoding: bgr8
+step: 4320
+is_bigendian: 0
+data_bytes: 4665600
+save_format: PNG (lossless)
+header.frame_id: camera_optical_frame
+header.stamp_ns: 1796123010958000000
+stamp_source: camera(sdk)
+publisher_node: camera_node
+source: hik(MV-CS016-10UC)
+source_detail: vendor=hikvision; model=MV-CS016-10UC; serial=DB2383105; exposure_us=2000; fps=30; pixel_format=bgr8

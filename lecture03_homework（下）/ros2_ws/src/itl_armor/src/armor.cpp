@@ -122,6 +122,18 @@ ArmorFormResult bars_form_armor(const LightBar & a, const LightBar & b, const Pa
     return out;
   }
 
+  // 0) 颜色必须一致。这是物理互斥，不是相似性判断：一块装甲板上的两根灯条由同一个
+  //    发色体点亮，红蓝混配出来的框在物理上不存在。放在几何判定之前，是因为它最便宜，
+  //    而且它挡掉的正是几何上最像的那类假候选（场地灯柱、地面反光都是「一对平行的亮条」）。
+  if (p.require_same_color) {
+    if (a.color == ArmorColor::Unknown || b.color == ArmorColor::Unknown ||
+      a.color != b.color)
+    {
+      out.reject = PairReject::Color;
+      return out;
+    }
+  }
+
   // 1) 平行：同一块装甲板的两根灯条安装面本来就是共面的，在图像上应近似平行。
   const float angle_diff = angle_diff_deg(a.angle_deg, b.angle_deg);
 
@@ -240,6 +252,7 @@ std::vector<Armor> pair_light_bars(const std::vector<LightBar> & bars,
         // 按「第一条不过的规则」归类，这几项计数就是现场调参时判断
         // 「该松哪一条」的依据：angle 多说明配对错位，spacing 多说明间距范围不对。
         switch (form.reject) {
+          case PairReject::Color: ++local.rejected_color; break;
           case PairReject::Angle: ++local.rejected_angle; break;
           case PairReject::Length: ++local.rejected_length; break;
           case PairReject::Spacing: ++local.rejected_spacing; break;
@@ -261,6 +274,7 @@ std::vector<Armor> pair_light_bars(const std::vector<LightBar> & bars,
       a.spacing_ratio = form.spacing_ratio;
       a.mean_length = 0.5f * (a.left.length + a.right.length);
       a.size = classify_armor_size(form.spacing_ratio, p.large_armor_spacing_ratio);
+      a.color = a.left.color;   // 配对已经保证两根同色
       a.score = form.score;
       candidates.push_back({a, form.score, i, j});
     }
@@ -289,6 +303,76 @@ std::vector<Armor> pair_light_bars(const std::vector<LightBar> & bars,
     // 这个数偏大是正常的，不要当成误检指标。
   }
   return armors;
+}
+
+namespace
+{
+
+// 用直线（a→b）把多边形切成「保留左侧」的那一半（Sutherland–Hodgman 的一步）。
+// 叉积 > 0 表示点在这条有向直线的左侧 —— 这里约定多边形顶点按顺时针给出，
+// 所以「内侧」是左侧。裁剪出的结果仍是凸多边形（凸多边形被半平面切一刀还是凸的）。
+std::vector<cv::Point2f> clip_half_plane(const std::vector<cv::Point2f> & poly,
+  const cv::Point2f & a, const cv::Point2f & b)
+{
+  std::vector<cv::Point2f> out;
+  if (poly.empty()) {
+    return out;
+  }
+  const auto side = [&](const cv::Point2f & p) {
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    };
+  for (std::size_t i = 0; i < poly.size(); ++i) {
+    const cv::Point2f & cur = poly[i];
+    const cv::Point2f & nxt = poly[(i + 1) % poly.size()];
+    const float s_cur = side(cur);
+    const float s_nxt = side(nxt);
+    const bool in_cur = s_cur >= 0.0f;
+    const bool in_nxt = s_nxt >= 0.0f;
+    if (in_cur) {
+      out.push_back(cur);
+    }
+    if (in_cur != in_nxt) {
+      // 跨越边界：补一个交点。分母用 s_cur − s_nxt，符号在这里已经确定不为 0。
+      const float t = s_cur / (s_cur - s_nxt);
+      out.push_back(cur + (nxt - cur) * t);
+    }
+  }
+  return out;
+}
+
+float polygon_area(const std::vector<cv::Point2f> & poly)
+{
+  if (poly.size() < 3) {
+    return 0.0f;
+  }
+  double sum = 0.0;
+  for (std::size_t i = 0; i < poly.size(); ++i) {
+    const cv::Point2f & p = poly[i];
+    const cv::Point2f & q = poly[(i + 1) % poly.size()];
+    sum += static_cast<double>(p.x) * q.y - static_cast<double>(q.x) * p.y;
+  }
+  return static_cast<float>(std::abs(sum) * 0.5);
+}
+
+}  // namespace
+
+float armor_iou(const Armor & a, const Armor & b)
+{
+  const auto qa = a.corners();
+  const auto qb = b.corners();
+  const std::vector<cv::Point2f> poly_a(qa.begin(), qa.end());
+  std::vector<cv::Point2f> inter = poly_a;
+  for (std::size_t i = 0; i < qb.size() && !inter.empty(); ++i) {
+    inter = clip_half_plane(inter, qb[i], qb[(i + 1) % qb.size()]);
+  }
+  const float area_a = polygon_area(poly_a);
+  const float area_b = polygon_area(std::vector<cv::Point2f>(qb.begin(), qb.end()));
+  const float area_i = polygon_area(inter);
+  const float uni = area_a + area_b - area_i;
+  if (uni <= 1e-6f) {
+    return 0.0f;
+  }
+  return area_i / uni;
 }
 
 }  // namespace itl_armor

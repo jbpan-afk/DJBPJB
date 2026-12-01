@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -43,9 +44,50 @@ MockCamera::~MockCamera()
 namespace
 {
 
-// 合成一帧：深灰背景 + 两条红色竖条（模拟灯条），竖条位置按帧序号做正弦摆动。
+// 合成一帧：深灰背景 + 两块装甲板（红方小板在左、蓝方大板在右），整体按帧序号正弦横移。
 // 之所以让画面动，是因为「画面有没有更新」只能靠前后两帧不同来证明 ——
 // 一张静止的图无法区分「在取新帧」和「一直重发同一个缓冲区」。
+//
+// 【为什么一帧里要同时画红板和蓝板】
+// 讲义 7.1 要求「红蓝双方都要能检出来」。上一版的替身源只画红方，于是任何
+// 「只检红方也能过」的回归都过不了这件事 —— 检测器少检一方时它不会报错，
+// 只会在现场表现成「对面颜色打不出来」。同帧双色是最低成本的回归。
+//
+// 【为什么每块板中间要画一个亮数字】
+// 末级证据是「两灯条之间必须有亮的、非细长的内部图案」。没有数字的合成板会被
+// 自己的末级规则拒掉（这是对的行为），但如果替身源不画数字，调试时就会误以为
+// 「链路断了」而不是「证据不足」。
+
+// 画一块装甲板：两根灯条 + 中间暗底 + 一个亮数字。
+// bar_len / spacing 都是「灯条长」与「两根灯条中心距」，两者的比值决定大板还是小板
+// （本工程判据是 spacing/len > large_armor_spacing_ratio 为大板）。
+void draw_armor(
+  cv::Mat & img, int cx, int cy, const cv::Scalar & bar_color,
+  int bar_w, int bar_len, int spacing, const std::string & digit)
+{
+  const int half = spacing / 2;
+  const int bar_y = cy - bar_len / 2;
+  // 灯条：实心竖条。暗缝（真实灯条中间那圈黑边）这里不画 —— 它属于「形态学是否接断」
+  // 的问题，要测它就改用 replay_dir 回放真实照片，合成图只保证「几何对」。
+  cv::rectangle(img, cv::Rect(cx - half - bar_w / 2, bar_y, bar_w, bar_len), bar_color,
+    cv::FILLED);
+  cv::rectangle(img, cv::Rect(cx + half - bar_w / 2, bar_y, bar_w, bar_len), bar_color,
+    cv::FILLED);
+  // 中间的板面：比背景略亮、但远低于灯条。它的颜色随灯条同色系偏一点点，
+  // 因为真实装甲板的白漆会反射灯条的光。
+  const cv::Scalar face(bar_color[0] * 0.18, bar_color[1] * 0.18, bar_color[2] * 0.18 + 26);
+  cv::rectangle(img, cv::Rect(cx - half + bar_w, bar_y + bar_len / 8,
+      2 * half - 2 * bar_w, bar_len * 3 / 4), face, cv::FILLED);
+  // 数字：亮白投影字。字高取灯条长的 55%，保证它能落进「内部区域」的判定框内
+  // 且面积占比远大于 digit_min_area_frac（默认 0.02）。
+  const double scale = bar_len * 0.55 / 32.0;
+  const int th = std::max(2, bar_len / 24);
+  int base = 0;
+  const cv::Size ts = cv::getTextSize(digit, cv::FONT_HERSHEY_SIMPLEX, scale, th, &base);
+  cv::putText(img, digit, cv::Point(cx - ts.width / 2, cy + ts.height / 2 - base / 2),
+    cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(238, 238, 238), th, cv::LINE_AA);
+}
+
 void render_synthetic(
   cv::Mat & img, std::uint64_t seq, itl_camera::PixelEncoding encoding)
 {
@@ -58,32 +100,23 @@ void render_synthetic(
   }
   img.setTo(cv::Scalar::all(40));
 
-  // 0.5 秒一个周期（按 30 fps 估算），幅度 ±60 像素
+  // 0.5 秒一个周期（按 30 fps 估算），整幅画面横移幅度 ±60 像素
   const double phase = static_cast<double>(seq) / 15.0;
   const int shift = static_cast<int>(60.0 * std::sin(phase));
-  const int cx = width / 2 + shift;
-  const int bar_w = 14;
-  const int bar_h = 180;
-  const int bar_y = height / 2 - bar_h / 2;
 
   if (encoding == itl_camera::PixelEncoding::Mono8) {
-    // 灰度图里没有颜色可用，就把灯条画亮一些，保证在灰度下也是可见的对比度
-    cv::rectangle(img, cv::Rect(cx - 120, bar_y, bar_w, bar_h), cv::Scalar(230), cv::FILLED);
-    cv::rectangle(img, cv::Rect(cx + 106, bar_y, bar_w, bar_h), cv::Scalar(230), cv::FILLED);
-    cv::rectangle(img, cv::Rect(cx - 106, bar_y + 30, 212, bar_h - 60), cv::Scalar(150),
-      cv::FILLED);
-  } else {
-    // Scalar 的顺序是 B、G、R —— 红色是 (0,0,255)，写成 (255,0,0) 会得到蓝色
-    const cv::Scalar red(0, 0, 255);
-    // 中间那块「装甲板」比背景还暗、且不带蓝分量。上一版画的是 (20,20,90)，
-    // 蓝通道比红通道还高，通道差 R-B 直接饱和成 0 —— 画出来的板子在检测里根本不存在，
-    // 两根灯条也就变成「两条互不相关的竖线」，配不成对。现在改成暗而微偏红，
-    // 让 R-B 有个小正值，既不会被阈值选中，也不是「负值被截断」那种假象。
-    cv::rectangle(img, cv::Rect(cx - 106, bar_y + 30, 212, bar_h - 60), cv::Scalar(8, 10, 28),
-      cv::FILLED);
-    cv::rectangle(img, cv::Rect(cx - 120, bar_y, bar_w, bar_h), red, cv::FILLED);
-    cv::rectangle(img, cv::Rect(cx + 106, bar_y, bar_w, bar_h), red, cv::FILLED);
+    // 灰度图里没有颜色可用。检测器要求灯条有明确的通道差，所以灰度下它检不出东西是
+    // 预期行为（节点会走「有效帧无目标」分支）。这里仍画亮两块，只是为了让画面有变化。
+    cv::rectangle(img, cv::Rect(240 + shift, 390, 16, 180), cv::Scalar(230), cv::FILLED);
+    cv::rectangle(img, cv::Rect(504 + shift, 390, 16, 180), cv::Scalar(230), cv::FILLED);
+    return;
   }
+
+  // Scalar 的顺序是 B、G、R —— 红色是 (0,0,255)，写成 (255,0,0) 会得到蓝色。
+  // 红方：小板（spacing/len = 280/180 ≈ 1.56，远小于分界 2.85）
+  draw_armor(img, 380 + shift, 480, cv::Scalar(0, 0, 255), 16, 180, 280, "4");
+  // 蓝方：大板（spacing/len = 470/115 ≈ 4.09，与真实大板的物理比例一致）
+  draw_armor(img, 900 + shift, 470, cv::Scalar(255, 60, 0), 14, 115, 470, "2");
 }
 
 }  // namespace

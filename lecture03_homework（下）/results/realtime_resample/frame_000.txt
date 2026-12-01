@@ -1,0 +1,18 @@
+# 与 frame_XXX_raw.png 同帧的检测消息（原样写出，便于离线复跑比对）
+header:
+  stamp: 1796115624593000000  # 纳秒
+  frame_id: camera_optical_frame
+source_topic: /itl/camera/image_raw
+resolution: 1440x1080
+encoding: bgr8
+armor_array:
+  light_bar_count: 2
+  armors:
+    - color: red
+      size_class: large
+      corners:
+        - [629.714, 802.562]
+        - [828.664, 783.971]
+        - [833.995, 847.935]
+        - [634.914, 864.973]
+      # diag: confidence=0.567418 spacing_ratio=3.00002 digit_score=0.25

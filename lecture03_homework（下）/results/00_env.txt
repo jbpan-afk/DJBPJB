@@ -1,0 +1,6 @@
+生成时间：2026-11-29T10:59:39+08:00
+内核：Linux 6.8.0-149-generic x86_64
+编译器：c++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+OpenCV：4.5.4
+构建类型：Release（CMakeLists.txt 里强制，见文件内注释）
+参数文件：ros2_ws/src/itl_armor/config/armor.yaml
